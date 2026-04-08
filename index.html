@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lucciole v3.0 - Generative Typography Tool</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Outfit:wght@300;600&display=swap" rel="stylesheet">
+    
+    <!-- Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/opentype.js@latest/dist/opentype.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+</head>
+<body>
+    <div id="loading-overlay">
+        <div class="loader"></div>
+        <p>Inizializzazione Lucciole...</p>
+    </div>
+
+    <aside id="sidebar">
+        <header>
+            <h1>Lucciole</h1>
+            <p class="subtitle">V3.0 | Desktop Engine</p>
+        </header>
+
+        <div class="controls-container">
+            <!-- Testo section -->
+            <div class="control-group">
+                <h3>Composizione</h3>
+                <div class="input-field">
+                    <label for="text-input">Testo (Supporta multiriga)</label>
+                    <textarea id="text-input" rows="6">come
+lucciole
+nelle
+tenebre</textarea>
+                </div>
+                <div class="row">
+                    <div class="input-field">
+                        <label for="font-size">Dimensione Font (px)</label>
+                        <input type="number" id="font-size" value="300" min="10" max="1500">
+                    </div>
+                    <div class="input-field">
+                        <label for="line-height">Interlinea</label>
+                        <input type="number" id="line-height" value="0.85" step="0.05" min="0.1" max="5">
+                    </div>
+                </div>
+                <div class="input-field">
+                    <label class="file-label" for="font-upload">Cambia Font (.ttf/.otf)</label>
+                    <input type="file" id="font-upload" accept=".ttf,.otf" class="hidden-file">
+                    <div class="file-facade" id="font-facade">Upload Font Custom</div>
+                </div>
+            </div>
+
+            <!-- Particelle section -->
+            <div class="control-group">
+                <h3>Particelle (Per Lettera)</h3>
+                <div class="row">
+                    <div class="input-field">
+                        <label for="particle-count">Quantità (N)</label>
+                        <input type="number" id="particle-count" value="600" min="1" max="2000">
+                    </div>
+                    <div class="input-field">
+                        <label for="trail-length">Lunghezza Scia</label>
+                        <input type="number" id="trail-length" value="3" min="1" max="100">
+                    </div>
+                    <div class="input-field">
+                        <label for="particle-speed">Velocità</label>
+                        <input type="number" id="particle-speed" value="1.5" step="0.1" min="0">
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="input-field">
+                        <label for="particle-radius">Raggio</label>
+                        <input type="number" id="particle-radius" value="4" min="1" max="50">
+                    </div>
+                    <div class="input-field">
+                        <label for="wiggle">Agitazione (Wiggle)</label>
+                        <input type="number" id="wiggle" value="0.8" step="0.1" min="0">
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="input-field">
+                        <label for="escape-rate">Grado di Libertà (%)</label>
+                        <input type="number" id="escape-rate" value="1" min="0" max="100">
+                    </div>
+                    <div class="input-field">
+                        <label for="blink-rate">Intermittenza (%)</label>
+                        <input type="number" id="blink-rate" value="50" min="0" max="100">
+                    </div>
+                </div>
+                <div class="row toggle-row">
+                    <label>Animazione Attiva</label>
+                    <label class="switch">
+                        <input type="checkbox" id="is-animated" checked>
+                        <span class="slider round"></span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Stile section -->
+            <div class="control-group">
+                <h3>Colori & Scia</h3>
+                <div class="row">
+                    <div class="input-field">
+                        <label for="bg-color">Sfondo</label>
+                        <input type="color" id="bg-color" value="#050505">
+                    </div>
+                    <div class="input-field">
+                        <label for="shape-color">Lucciole</label>
+                        <input type="color" id="shape-color" value="#ffd700">
+                    </div>
+                    <div class="input-field">
+                        <label for="trail-color">Scia (Alpha)</label>
+                        <input type="color" id="trail-color" value="#ffd700">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Canvas section -->
+            <div class="control-group">
+                <h3>Dimensioni Canvas</h3>
+                <div class="row">
+                    <div class="input-field">
+                        <label for="canvas-w">Lunghezza (W)</label>
+                        <input type="number" id="canvas-w" value="1080">
+                    </div>
+                    <div class="input-field">
+                        <label for="canvas-h">Altezza (H)</label>
+                        <input type="number" id="canvas-h" value="1350">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Export Hub -->
+            <div class="control-group export-hub">
+                <h3>Export Hub</h3>
+                <div class="input-field">
+                    <select id="export-format">
+                        <option value="png">Immagine (PNG)</option>
+                        <option value="jpg">Immagine (JPG)</option>
+                        <option value="svg">Vettoriale (SVG snapshot)</option>
+                        <option value="webm">Video (WebM - Consigliato)</option>
+                        <option value="mp4">Video (MP4 - Safari/Edge)</option>
+                    </select>
+                </div>
+                
+                <div id="video-settings" style="display: none; flex-direction: column; gap: 1rem; margin-top: 0.5rem;">
+                    <div class="row">
+                        <div class="input-field">
+                            <label for="video-duration">Durata Video (s)</label>
+                            <input type="number" id="video-duration" value="5" min="1" max="60">
+                        </div>
+                        <div class="input-field">
+                            <label for="video-fps">Framerate (fps)</label>
+                            <input type="number" id="video-fps" value="30" min="1" max="60">
+                        </div>
+                    </div>
+                </div>
+
+                <button id="export-btn" class="primary-btn" style="margin-top: 0.5rem;">Renderizza & Esporta</button>
+                <div id="export-status" class="hidden">Export in corso: <span id="export-progress">0</span>%</div>
+            </div>
+        </div>
+
+        <footer>
+            <p>Antigravity Engine &copy; 2026</p>
+        </footer>
+    </aside>
+
+    <main id="main-area">
+        <div id="preview-controls">
+            <span class="zoom-label">Zoom Preview</span>
+            <input type="range" id="preview-zoom" min="0.05" max="3" step="0.01" value="0.4">
+            <span id="zoom-value">40%</span>
+        </div>
+        <div id="canvas-container">
+            <!-- p5.js canvas injected here -->
+        </div>
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>
