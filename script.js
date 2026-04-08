@@ -7,45 +7,53 @@ let font = null;
 let particles = [];
 let hitMap;
 let mainCanvas;
-
+let compositeCanvas;
+let compositeCtx;
 // MediaRecorder state
 let mediaRecorder;
 let recordedChunks = [];
 let isRecording = false;
 
-// UI State
+function getRandomHex() {
+    return '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6, '0');
+}
+
 const state = {
     text: "come\nlucciole\nnelle\ntenebre",
     fontSize: 300,
     lineHeight: 0.85,
     particleCount: 600,
-    particleSpeed: 1.5,
-    trailLength: 3,
-    particleRadius: 4,
-    wiggle: 0.8,
-    escapeRate: 1,
-    blinkRate: 50,
+    particleSpeed: 0,
+    trailLength: 5,
+    particleRadius: 6,
+    wiggle: 6.8,
+    escapeRate: 26,
+    blinkRate: 40,
     isAnimated: true,
     canvasW: 1080,
     canvasH: 1350,
     previewZoom: 0.4,
     bgColor: "#050505",
-    shapeColor: "#ffd700",
+    palette: [getRandomHex(), getRandomHex(), getRandomHex(), getRandomHex()],
     trailColor: "#ffd700",
     exportFormat: "png",
+    exportScale: 1,
     videoDuration: 5,
     videoFps: 30
 };
 
 function setup() {
-    pixelDensity(1);
-
     const canvasElement = createCanvas(state.canvasW, state.canvasH);
     canvasElement.parent('canvas-container');
     mainCanvas = canvasElement.elt;
     
     recreateHitMap();
     initUI();
+    
+    for(let i = 0; i < 4; i++) {
+        const el = document.getElementById('shape-color-' + (i+1));
+        if(el) el.value = state.palette[i];
+    }
     
     frameRate(60);
     updatePreviewZoom();
@@ -75,7 +83,7 @@ function hideOverlay() {
 }
 
 function draw() {
-    background(state.bgColor);
+    clear(); // Clear main canvas per rendere visibile il blurLayer dietro e lo sfondo del container
 
     // Update and draw particles
     for (let p of particles) {
@@ -100,6 +108,11 @@ class Firefly {
         this.blinkOffset = random(2000);
         this.size = random(0.8, 1.2) * state.particleRadius;
         this.canEscape = (random(100) < state.escapeRate);
+        
+        this.myColor = random(state.palette);
+        
+        this.isBlurred = random(100) < 2;
+        this.sizeMultiplier = random(0.97, 1.03);
     }
 
     update() {
@@ -159,14 +172,16 @@ class Firefly {
         
         if (blinkAlpha <= 0) return;
 
-        let headCol = color(state.shapeColor);
+        let headCol = color(this.myColor);
         let tailCol = color(state.trailColor);
+        
+        let currentSize = this.size * this.sizeMultiplier;
         
         // CONTINUOUS TRAIL RENDERING (Line-based)
         if (this.history.length > 1) {
             noFill();
             strokeCap(ROUND);
-            strokeWeight(this.size);
+            strokeWeight(currentSize);
             for (let i = 0; i < this.history.length - 1; i++) {
                 let p1 = this.history[i];
                 let p2 = this.history[i + 1];
@@ -181,7 +196,7 @@ class Firefly {
 
         // HEAD
         noStroke();
-        fill(state.shapeColor);
+        fill(this.myColor);
         
         let targetX = this.pos.x;
         let targetY = this.pos.y;
@@ -193,9 +208,9 @@ class Firefly {
         }
         
         // Final alpha from blink
-        let c = color(state.shapeColor);
+        let c = color(this.myColor);
         fill(red(c), green(c), blue(c), blinkAlpha);
-        ellipse(targetX, targetY, this.size);
+        ellipse(targetX, targetY, currentSize);
     }
 }
 
@@ -328,8 +343,10 @@ function initUI() {
         'trail-length': 'trailLength', 'particle-radius': 'particleRadius',
         'wiggle': 'wiggle', 'escape-rate': 'escapeRate', 'blink-rate': 'blinkRate',
         'is-animated': 'isAnimated', 'canvas-w': 'canvasW', 'canvas-h': 'canvasH',
-        'bg-color': 'bgColor', 'shape-color': 'shapeColor', 'trail-color': 'trailColor',
-        'export-format': 'exportFormat', 'preview-zoom': 'previewZoom',
+        'bg-color': 'bgColor', 'trail-color': 'trailColor',
+        'shape-color-1': 'palette_0', 'shape-color-2': 'palette_1',
+        'shape-color-3': 'palette_2', 'shape-color-4': 'palette_3',
+        'export-format': 'exportFormat', 'export-scale': 'exportScale', 'preview-zoom': 'previewZoom',
         'video-duration': 'videoDuration', 'video-fps': 'videoFps'
     };
 
@@ -340,7 +357,19 @@ function initUI() {
         el.addEventListener('input', (e) => {
             let val = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
             if (e.target.type === 'number' || e.target.type === 'range') val = parseFloat(val);
-            state[prop] = val;
+            
+            if (prop.startsWith('palette_')) {
+                const idx = parseInt(prop.split('_')[1]);
+                state.palette[idx] = val;
+            } else {
+                state[prop] = val;
+                if (id === 'bg-color') {
+                    document.getElementById('canvas-container').style.backgroundColor = val;
+                }
+            }
+            
+            const valSpan = document.getElementById('val-' + id);
+            if (valSpan) valSpan.innerText = val;
             
             if (id === 'preview-zoom') {
                 updatePreviewZoom();
@@ -358,10 +387,17 @@ function initUI() {
 
     document.getElementById('export-format').addEventListener('change', (e) => {
         const vidSettings = document.getElementById('video-settings');
+        const rasSettings = document.getElementById('raster-settings');
+        
         if (e.target.value === 'webm' || e.target.value === 'mp4') {
             vidSettings.style.display = 'flex';
+            if (rasSettings) rasSettings.style.display = 'none';
+        } else if (e.target.value === 'png' || e.target.value === 'jpg') {
+            vidSettings.style.display = 'none';
+            if (rasSettings) rasSettings.style.display = 'flex';
         } else {
             vidSettings.style.display = 'none';
+            if (rasSettings) rasSettings.style.display = 'none';
         }
     });
 
@@ -381,16 +417,14 @@ function initUI() {
 
     const mainArea = document.getElementById('main-area');
     mainArea.addEventListener('wheel', (e) => {
-        if (e.ctrlKey || e.metaKey) {
-            e.preventDefault();
-            const zoomChange = e.deltaY * -0.01;
-            state.previewZoom = Math.max(0.05, Math.min(3, state.previewZoom + zoomChange));
-            
-            document.getElementById('preview-zoom').value = state.previewZoom;
-            updatePreviewZoom();
-            const v = document.getElementById('zoom-value');
-            if (v) v.innerText = Math.round(state.previewZoom * 100) + '%';
-        }
+        e.preventDefault();
+        const zoomChange = e.deltaY * -0.01;
+        state.previewZoom = Math.max(0.05, Math.min(3, state.previewZoom + zoomChange));
+        
+        document.getElementById('preview-zoom').value = state.previewZoom;
+        updatePreviewZoom();
+        const v = document.getElementById('zoom-value');
+        if (v) v.innerText = Math.round(state.previewZoom * 100) + '%';
     }, { passive: false });
 }
 
@@ -401,7 +435,7 @@ function updatePreviewZoom() {
 
 function handleExport() {
     if (state.exportFormat === 'png' || state.exportFormat === 'jpg') {
-        saveCanvas('lucciole_export', state.exportFormat);
+        exportRaster();
     } else if (state.exportFormat === 'svg') {
         exportSVG();
     } else if (state.exportFormat === 'webm' || state.exportFormat === 'mp4') {
@@ -409,11 +443,94 @@ function handleExport() {
     }
 }
 
+function exportRaster() {
+    const mimeType = state.exportFormat === 'jpg' ? 'image/jpeg' : 'image/png';
+    const quality = state.exportFormat === 'jpg' ? 0.98 : 1.0; 
+    const scale = parseInt(state.exportScale) || 1;
+    
+    const exportCanvas = document.createElement('canvas');
+    exportCanvas.width = state.canvasW * scale;
+    exportCanvas.height = state.canvasH * scale;
+    const ctx = exportCanvas.getContext('2d');
+    
+    ctx.fillStyle = state.bgColor;
+    ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+    
+    if (scale > 1) {
+        let hrGfx = createGraphics(state.canvasW * scale, state.canvasH * scale, P2D);
+        hrGfx.pixelDensity(1);
+        let hrBlur = createGraphics(state.canvasW * scale, state.canvasH * scale, P2D);
+        hrBlur.pixelDensity(1);
+        
+        hrGfx.background(state.bgColor);
+        
+        for (let p of particles) {
+            let targetCtx = p.isBlurred ? hrBlur : hrGfx;
+            
+            let headCol = color(p.myColor);
+            let tailCol = color(state.trailColor);
+            let blinkAlpha = 255;
+            
+            if (state.isAnimated && state.blinkRate > 0) {
+                let bNoise = noise(frameCount * 0.08 + p.blinkOffset);
+                let threshold = state.blinkRate / 100;
+                blinkAlpha = map(bNoise, threshold, threshold + 0.2, 0, 255);
+                blinkAlpha = constrain(blinkAlpha, 0, 255);
+            }
+            if (blinkAlpha <= 0) continue;
+            
+            let currentSize = p.size * p.sizeMultiplier * scale;
+            
+            if (p.history.length > 1) {
+                targetCtx.noFill();
+                targetCtx.strokeCap(ROUND);
+                targetCtx.strokeWeight(currentSize);
+                for (let i = 0; i < p.history.length - 1; i++) {
+                    let p1 = p.history[i];
+                    let p2 = p.history[i + 1];
+                    let pct = i / (p.history.length - 1);
+                    
+                    let currentCol = lerpColor(tailCol, headCol, pct);
+                    let alpha = map(i, 0, p.history.length, 0, 150) * (blinkAlpha / 255);
+                    targetCtx.stroke(red(currentCol), green(currentCol), blue(currentCol), alpha);
+                    
+                    let p1Next = p.history[i+1];
+                    targetCtx.line(p1.x * scale, p1.y * scale, p1Next.x * scale, p1Next.y * scale);
+                }
+            }
+
+            targetCtx.noStroke();
+            targetCtx.fill(red(headCol), green(headCol), blue(headCol), blinkAlpha);
+            targetCtx.ellipse(p.pos.x * scale, p.pos.y * scale, currentSize);
+        }
+        
+        ctx.filter = `blur(${4 * scale}px)`;
+        ctx.drawImage(hrBlur.canvas, 0, 0, exportCanvas.width, exportCanvas.height);
+        
+        ctx.filter = 'none';
+        ctx.drawImage(hrGfx.canvas, 0, 0, exportCanvas.width, exportCanvas.height);
+        
+        hrGfx.remove();
+        hrBlur.remove();
+        
+    } else {
+        ctx.filter = `blur(4px)`;
+        ctx.drawImage(blurLayer.canvas, 0, 0, exportCanvas.width, exportCanvas.height);
+        ctx.filter = 'none';
+        ctx.drawImage(mainCanvas, 0, 0, exportCanvas.width, exportCanvas.height);
+    }
+    
+    exportCanvas.toBlob((blob) => {
+        saveAs(blob, `lucciole_${scale}x.${state.exportFormat}`);
+    }, mimeType, quality);
+}
+
 function exportSVG() {
     let svg = `<svg width="${state.canvasW}" height="${state.canvasH}" xmlns="http://www.w3.org/2000/svg">`;
     svg += `<rect width="100%" height="100%" fill="${state.bgColor}"/>`;
+
     const tCol = color(state.trailColor);
-    const headCol = color(state.shapeColor);
+    
     
     particles.forEach(p => {
         if (p.history.length > 1) {
@@ -422,13 +539,15 @@ function exportSVG() {
                 let p2 = p.history[i+1];
                 let pct = i / p.history.length;
                 let op = map(i, 0, p.history.length, 0, 0.7);
+                let headCol = color(p.myColor);
                 let c = lerpColor(tCol, headCol, pct);
                 let h = "#" + hex(Math.round(red(c)), 2) + hex(Math.round(green(c)), 2) + hex(Math.round(blue(c)), 2);
                 svg += `<line x1="${p1.x.toFixed(2)}" y1="${p1.y.toFixed(2)}" x2="${p2.x.toFixed(2)}" y2="${p2.y.toFixed(2)}" stroke="${h}" stroke-width="${p.size.toFixed(2)}" stroke-opacity="${op.toFixed(2)}" stroke-linecap="round" />`;
             }
         }
-        svg += `<circle cx="${p.pos.x.toFixed(2)}" cy="${p.pos.y.toFixed(2)}" r="${(p.size/2).toFixed(2)}" fill="${state.shapeColor}" />`;
+        svg += `<circle cx="${p.pos.x.toFixed(2)}" cy="${p.pos.y.toFixed(2)}" r="${(p.size/2).toFixed(2)}" fill="${p.myColor}" />`;
     });
+
     svg += `</svg>`;
     saveAs(new Blob([svg], {type: "image/svg+xml"}), "lucciole.svg");
 }
@@ -436,7 +555,7 @@ function exportSVG() {
 function startRecording(format) {
     if (isRecording) return;
     recordedChunks = [];
-    const stream = mainCanvas.captureStream(state.videoFps);
+    const stream = compositeCanvas.captureStream(state.videoFps);
     
     let mimeType = format === 'mp4' ? 'video/mp4' : 'video/webm';
     
@@ -447,7 +566,11 @@ function startRecording(format) {
         format = 'webm';
     }
 
-    mediaRecorder = new MediaRecorder(stream, { mimeType: mimeType });
+    // Forza Bitrate Video Altissimo (12 Mbps) per evitare compressione scadente del rumore
+    mediaRecorder = new MediaRecorder(stream, { 
+        mimeType: mimeType,
+        videoBitsPerSecond: 12000000 
+    });
 
     mediaRecorder.ondataavailable = (e) => {
         if (e.data.size > 0) recordedChunks.push(e.data);

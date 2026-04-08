@@ -376,3 +376,18 @@ footer {
 .hidden {
     display: none;
 }
+
+
+/* Slider Input Styling */
+input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+    background: transparent;
+}
+.val-display {
+    float: right;
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 0.8rem;
+}
