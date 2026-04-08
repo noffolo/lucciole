@@ -183,6 +183,16 @@ tenebre</textarea>
                 <button id="export-btn" class="primary-btn" style="margin-top: 0.5rem;">Renderizza & Esporta</button>
                 <div id="export-status" class="hidden">Export in corso: <span id="export-progress">0</span>%</div>
             </div>
+            
+            <!-- Preset State -->
+            <div class="control-group">
+                <h3>Sessione Preset</h3>
+                <div class="row">
+                    <button id="save-state-btn" class="primary-btn" style="flex:1; background: #333; color: white;">Salva Preset</button>
+                    <label for="load-state-upload" class="primary-btn" style="flex:1; background: #333; color: white; text-align: center; cursor: pointer; display: flex; align-items: center; justify-content: center; margin: 0;">Carica Preset</label>
+                    <input type="file" id="load-state-upload" accept=".json" style="display: none;">
+                </div>
+            </div>
         </div>
 
         <footer>

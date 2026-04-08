@@ -339,12 +339,19 @@ input:checked + .slider:before {
     align-items: center;
     justify-content: center;
     overflow: auto;
+    position: relative;
 }
 
 canvas {
     box-shadow: 0 0 100px rgba(0,0,0,0.8);
     border: 1px solid rgba(255,255,255,0.05);
     transform-origin: center;
+    position: absolute;
+    margin: auto;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
 }
 
 footer {

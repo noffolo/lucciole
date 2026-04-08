@@ -14,8 +14,19 @@ let mediaRecorder;
 let recordedChunks = [];
 let isRecording = false;
 
-function getRandomHex() {
-    return '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6, '0');
+function getRandomYellowHex() {
+    const h = Math.floor(Math.random() * 20) + 40; 
+    const s = Math.floor(Math.random() * 30) + 70; 
+    const l = Math.floor(Math.random() * 20) + 45; 
+    
+    const l_norm = l / 100;
+    const a = s * Math.min(l_norm, 1 - l_norm) / 100;
+    const f = n => {
+        const k = (n + h / 30) % 12;
+        const color = l_norm - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+        return Math.round(255 * color).toString(16).padStart(2, '0');
+    };
+    return `#${f(0)}${f(8)}${f(4)}`;
 }
 
 const state = {
@@ -34,7 +45,7 @@ const state = {
     canvasH: 1350,
     previewZoom: 0.4,
     bgColor: "#050505",
-    palette: [getRandomHex(), getRandomHex(), getRandomHex(), getRandomHex()],
+    palette: [getRandomYellowHex(), getRandomYellowHex(), getRandomYellowHex(), getRandomYellowHex()],
     trailColor: "#ffd700",
     exportFormat: "png",
     exportScale: 1,
@@ -46,6 +57,27 @@ function setup() {
     const canvasElement = createCanvas(state.canvasW, state.canvasH);
     canvasElement.parent('canvas-container');
     mainCanvas = canvasElement.elt;
+    mainCanvas.style.position = 'absolute';
+    mainCanvas.style.top = '0';
+    mainCanvas.style.left = '0';
+    mainCanvas.style.zIndex = '2';
+    
+    document.getElementById('canvas-container').style.backgroundColor = state.bgColor;
+    
+    compositeCanvas = document.createElement('canvas');
+    compositeCanvas.width = state.canvasW;
+    compositeCanvas.height = state.canvasH;
+    compositeCtx = compositeCanvas.getContext('2d', { willReadFrequently: true });
+    
+    blurLayer = createGraphics(state.canvasW, state.canvasH);
+    let blurCanvasElt = blurLayer.elt;
+    blurCanvasElt.id = 'blur-canvas';
+    blurCanvasElt.style.position = 'absolute';
+    blurCanvasElt.style.top = '0';
+    blurCanvasElt.style.left = '0';
+    blurCanvasElt.style.zIndex = '1';
+    blurCanvasElt.style.filter = 'blur(4px)';
+    document.getElementById('canvas-container').appendChild(blurCanvasElt);
     
     recreateHitMap();
     initUI();
@@ -83,15 +115,27 @@ function hideOverlay() {
 }
 
 function draw() {
-    clear(); // Clear main canvas per rendere visibile il blurLayer dietro e lo sfondo del container
+    clear(); 
 
-    // Update and draw particles
     for (let p of particles) {
         if (state.isAnimated) {
             p.update();
             p.checkBoundaries();
         }
-        p.display();
+        if (p.isBlurred) {
+            p.display(blurLayer);
+        } else {
+            p.display(window);
+        }
+    }
+    
+    if (isRecording) {
+        compositeCtx.fillStyle = state.bgColor;
+        compositeCtx.fillRect(0, 0, compositeCanvas.width, compositeCanvas.height);
+        compositeCtx.filter = 'blur(4px)';
+        compositeCtx.drawImage(blurLayer.canvas, 0, 0);
+        compositeCtx.filter = 'none';
+        compositeCtx.drawImage(mainCanvas, 0, 0);
     }
 }
 
@@ -258,9 +302,11 @@ function refreshWithSystemFont() {
     
     const lines = state.text.split('\n');
     const lineH = state.fontSize * state.lineHeight;
+    const totalHeight = lines.length * lineH;
+    let startY = (hitMap.height - totalHeight) / 2 + (lineH / 2);
     
     lines.forEach((line, i) => {
-        let y = hitMap.height/2 + (i - lines.length/2 + 0.5) * lineH;
+        let y = startY + (i * lineH);
         hitMap.text(line, 80, y);
     });
     
@@ -270,8 +316,16 @@ function refreshWithSystemFont() {
 
 function refreshWithOpenType() {
     const lines = state.text.split('\n');
-    let totalHeight = lines.length * state.fontSize * state.lineHeight;
-    let startY = (hitMap.height - totalHeight) / 2 + state.fontSize * 0.8;
+    const lineH = state.fontSize * state.lineHeight;
+    
+    const ascender = font.ascender || 800;
+    const descender = font.descender || -200;
+    const unitsPerEm = font.unitsPerEm || 1000;
+    const fontScale = state.fontSize / unitsPerEm;
+    const trueFontHeight = (ascender - descender) * fontScale;
+    
+    const totalHeight = ((lines.length - 1) * lineH) + trueFontHeight;
+    let startY = (hitMap.height - totalHeight) / 2 + (ascender * fontScale);
     
     hitMap.fill(255);
     hitMap.noStroke();
@@ -414,6 +468,9 @@ function initUI() {
     });
 
     document.getElementById('export-btn').addEventListener('click', handleExport);
+    
+    document.getElementById('save-state-btn').addEventListener('click', saveState);
+    document.getElementById('load-state-upload').addEventListener('change', loadState);
 
     const mainArea = document.getElementById('main-area');
     mainArea.addEventListener('wheel', (e) => {
@@ -426,6 +483,80 @@ function initUI() {
         const v = document.getElementById('zoom-value');
         if (v) v.innerText = Math.round(state.previewZoom * 100) + '%';
     }, { passive: false });
+}
+
+function saveState() {
+    const stateStr = JSON.stringify(state, null, 2);
+    const blob = new Blob([stateStr], { type: "application/json" });
+    saveAs(blob, "lucciole_preset.json");
+}
+
+function loadState(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const newState = JSON.parse(e.target.result);
+            Object.assign(state, newState);
+            
+            // Update UI elements to reflect new state
+            const inputs = {
+                'text-input': 'text', 'font-size': 'fontSize', 'line-height': 'lineHeight',
+                'particle-count': 'particleCount', 'particle-speed': 'particleSpeed',
+                'trail-length': 'trailLength', 'particle-radius': 'particleRadius',
+                'wiggle': 'wiggle', 'escape-rate': 'escapeRate', 'blink-rate': 'blinkRate',
+                'is-animated': 'isAnimated', 'canvas-w': 'canvasW', 'canvas-h': 'canvasH',
+                'bg-color': 'bgColor', 'trail-color': 'trailColor',
+                'export-format': 'exportFormat', 'export-scale': 'exportScale', 'preview-zoom': 'previewZoom',
+                'video-duration': 'videoDuration', 'video-fps': 'videoFps'
+            };
+
+            for (let id in inputs) {
+                const el = document.getElementById(id);
+                if (!el) continue;
+                const prop = inputs[id];
+                
+                if (el.type === 'checkbox') {
+                    el.checked = state[prop];
+                } else {
+                    el.value = state[prop];
+                }
+                
+                const valSpan = document.getElementById('val-' + id);
+                if (valSpan) valSpan.innerText = state[prop];
+            }
+
+            // Update palette UI
+            for(let i = 0; i < 4; i++) {
+                const el = document.getElementById('shape-color-' + (i+1));
+                if(el) el.value = state.palette[i];
+            }
+
+            // Update visual properties
+            document.getElementById('canvas-container').style.backgroundColor = state.bgColor;
+            updatePreviewZoom();
+            const v = document.getElementById('zoom-value');
+            if (v) v.innerText = Math.round(state.previewZoom * 100) + '%';
+            
+            // Trigger visual updates
+            resizeCanvas(state.canvasW, state.canvasH);
+            if(blurLayer) blurLayer.resizeCanvas(state.canvasW, state.canvasH);
+            if(compositeCanvas) { compositeCanvas.width = state.canvasW; compositeCanvas.height = state.canvasH; }
+            
+            recreateHitMap();
+            refreshTypography();
+
+            // Reset input so same file can be loaded again if needed
+            document.getElementById('load-state-upload').value = '';
+
+        } catch (err) {
+            console.error("Error loading preset:", err);
+            alert("File JSON non valido o corrotto.");
+        }
+    };
+    reader.readAsText(file);
 }
 
 function updatePreviewZoom() {
