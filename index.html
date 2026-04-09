@@ -1230,6 +1230,83 @@ function bindUI() {
         });
     }
 
+    const saveStateBtn = document.getElementById('save-state-btn');
+    if (saveStateBtn) {
+        saveStateBtn.addEventListener('click', () => {
+            const data = JSON.stringify(state, null, 2);
+            const blob = new Blob([data], { type: "application/json" });
+            saveAs(blob, "lucciole-preset.json");
+        });
+    }
+
+    const loadStateUpload = document.getElementById('load-state-upload');
+    if (loadStateUpload) {
+        loadStateUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                try {
+                    const loadedState = JSON.parse(event.target.result);
+                    
+                    // Merge properties
+                    for (let key in loadedState) {
+                        state[key] = loadedState[key];
+                    }
+                    
+                    // Update simple inputs
+                    Object.keys(stateMap).forEach(id => {
+                        const prop = stateMap[id];
+                        const el = document.getElementById(id);
+                        if (el) el.value = state[prop];
+                        const valSpan = document.getElementById('val-' + id);
+                        if (valSpan) valSpan.innerText = state[prop];
+                    });
+
+                    // Update UI components manually
+                    const animToggle = document.getElementById('is-animated');
+                    if (animToggle) animToggle.checked = state.isAnimated;
+
+                    const exportFormat = document.getElementById('export-format');
+                    if (exportFormat) {
+                        exportFormat.value = state.exportFormat;
+                        exportFormat.dispatchEvent(new Event('change'));
+                    }
+
+                    const behaviorSelect = document.getElementById('particle-behavior');
+                    if (behaviorSelect) behaviorSelect.value = state.behavior;
+                    
+                    if (bgColor) bgColor.value = state.bgColor;
+
+                    for (let i = 0; i < 4; i++) {
+                        const colorInput = document.getElementById(`shape-color-${i + 1}`);
+                        if (colorInput && state.palette[i]) {
+                            colorInput.value = state.palette[i];
+                        }
+                    }
+
+                    const textInput = document.getElementById('text-input');
+                    if (textInput) textInput.value = state.text;
+
+                    // Re-apply trail length via uniform
+                    if (renderer.afterimagePass) {
+                        renderer.afterimagePass.uniforms['damp'].value = 0.5 + (state.trailLength / 100) * 0.49;
+                    }
+
+                    // Apply layout and canvas changes
+                    renderer.resize(state.canvasW, state.canvasH);
+                    refreshAll();
+                    
+                    e.target.value = '';
+                } catch (err) {
+                    console.error("Errore nel parsing del preset", err);
+                    alert("Il file preset non è valido o corrotto.");
+                }
+            };
+            reader.readAsText(file);
+        });
+    }
+
     const mainArea = document.getElementById('main-area');
     const previewZoom = document.getElementById('preview-zoom');
     const zoomValue = document.getElementById('zoom-value');
