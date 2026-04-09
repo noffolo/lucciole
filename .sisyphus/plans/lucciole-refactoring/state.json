@@ -1,0 +1,88 @@
+{
+  "plan": "lucciole-refactoring",
+  "created": "2026-04-09T16:00:00Z",
+  "updated": "2026-04-09T16:00:00Z",
+  "status": "ready",
+  "complexity": "medium",
+  "estimated_hours": 24,
+  "approaches_evaluated": 4,
+  "recommended_approach": "Three.js with THREE.Points and UnrealBloomPass",
+  "execution_order": [
+    "task-1",
+    "task-2",
+    "task-3",
+    "task-4",
+    "task-5",
+    "task-6",
+    "task-7"
+  ],
+  "progress": {
+    "total_tasks": 7,
+    "completed": 0,
+    "in_progress": 0,
+    "pending": 7
+  },
+  "tasks": [
+    {
+      "id": "task-1",
+      "title": "Setup Three.js via Import Maps",
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "commits": []
+    },
+    {
+      "id": "task-2",
+      "title": "Port Typography Logic to Float32Array",
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "commits": []
+    },
+    {
+      "id": "task-3",
+      "title": "Setup Three.js Scene & Camera",
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "commits": []
+    },
+    {
+      "id": "task-4",
+      "title": "Implement THREE.Points Particle System",
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "commits": []
+    },
+    {
+      "id": "task-5",
+      "title": "Add UnrealBloomPass Post-Processing",
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "commits": []
+    },
+    {
+      "id": "task-6",
+      "title": "Port Physics Loop (Noise/Wiggle)",
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "commits": []
+    },
+    {
+      "id": "task-7",
+      "title": "Update Export Logic (Image/Video)",
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "commits": []
+    }
+  ],
+  "metadata": {
+    "created_by": "ultraplan",
+    "version": "2.0",
+    "model_used": "qwen-3.6-plus-free"
+  }
+}

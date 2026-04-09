@@ -58,8 +58,8 @@ body {
 
 /* Sidebar Styling - Desktop Fixed */
 #sidebar {
-    width: 380px;
-    min-width: 380px;
+    width: 33%;
+    min-width: 33%;
     height: 100%;
     background: var(--sidebar-bg);
     border-right: 1px solid var(--panel-border);
