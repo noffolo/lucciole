@@ -65,6 +65,19 @@ tenebre</textarea>
             <!-- Particelle section -->
             <div class="control-group">
                 <h3>Particelle (Per Lettera)</h3>
+                <div class="input-field" style="margin-bottom: 10px;">
+                    <label for="particle-behavior">Comportamento</label>
+                    <select id="particle-behavior">
+                        <option value="swarm">Sciame (Insetti / Moto Browniano)</option>
+                        <option value="flow">Flusso (Correnti d'aria)</option>
+                        <option value="orbital">Orbitale (Campi Magnetici)</option>
+                        <option value="boids">Stormo (Uccelli / Flocking)</option>
+                        <option value="clifford">Attrattore di Clifford (Caos)</option>
+                        <option value="chladni">Cimatica (Risonanza Acustica)</option>
+                        <option value="harmonograph">Armonografo (Geometria a Molla)</option>
+                        <option value="karman">Vento (Aerodinamica / Ostacoli)</option>
+                    </select>
+                </div>
                 <div class="row">
                     <div class="input-field">
                         <label for="particle-count">Quantità (N) <span id="val-particle-count" class="val-display">600</span></label>
@@ -237,6 +250,7 @@ const state = {
     wiggle: 2.0,
     escapeRate: 26,
     blinkRate: 40,
+    behavior: "swarm",
     isAnimated: true,
     canvasW: 1080,
     canvasH: 1350,
@@ -459,6 +473,15 @@ class Physics {
         this.blinkSpeeds = new Float32Array(this.count);
         this.baseAlphas = new Float32Array(this.count);
 
+        this.targetAngles = new Float32Array(this.count);
+        this.dartTimers = new Float32Array(this.count);
+
+        this.anchorX = new Float32Array(this.count);
+        this.anchorY = new Float32Array(this.count);
+        this.phases = new Float32Array(this.count);
+        this.leaderIds = new Uint8Array(this.count);
+        this.leaders = Array(30).fill(0).map(() => ({ x: state.canvasW/2, y: state.canvasH/2, vx: 0, vy: 0 }));
+
         this._spawnAll();
     }
 
@@ -509,6 +532,14 @@ class Physics {
 
         this.blinkPhases[i] = Math.random() * Math.PI * 2;
         this.blinkSpeeds[i] = (state.blinkRate / 100) * 0.1 + Math.random() * 0.05;
+
+        this.targetAngles[i] = Math.random() * Math.PI * 2;
+        this.dartTimers[i] = Math.random() * 60; // Initial random dart timer
+
+        this.anchorX[i] = this.positions[i2];
+        this.anchorY[i] = this.positions[i2 + 1];
+        this.phases[i] = Math.random() * Math.PI * 2;
+        this.leaderIds[i] = Math.floor(Math.random() * 30);
     }
 
     _hexToRgb(hex) {
@@ -525,7 +556,24 @@ class Physics {
 
         this.time += deltaTime * 0.001;
         const noiseScale = 0.005;
-        const flowSpeed = state.particleSpeed * 2.0;
+
+        if (state.behavior === 'boids') {
+            for (let j = 0; j < 30; j++) {
+                let leader = this.leaders[j];
+                let n = snoise(leader.x * 0.002, leader.y * 0.002 + this.time * 0.2);
+                let angle = n * Math.PI * 2;
+                let speed = 2.0 + state.particleSpeed * 5.0;
+                leader.vx = leader.vx * 0.9 + Math.cos(angle) * speed * 0.1;
+                leader.vy = leader.vy * 0.9 + Math.sin(angle) * speed * 0.1;
+                leader.x += leader.vx * (deltaTime / 16.666);
+                leader.y += leader.vy * (deltaTime / 16.666);
+                
+                if (leader.x < 0) leader.x = this.hitMapW;
+                if (leader.x > this.hitMapW) leader.x = 0;
+                if (leader.y < 0) leader.y = this.hitMapH;
+                if (leader.y > this.hitMapH) leader.y = 0;
+            }
+        }
 
         for (let i = 0; i < this.count; i++) {
             const i2 = i * 2;
@@ -546,33 +594,187 @@ class Physics {
             const px = this.positions[i2];
             const py = this.positions[i2 + 1];
 
-            const n = snoise(px * noiseScale, py * noiseScale + this.time);
-            const angle = n * Math.PI * 2;
-
-            let vx = Math.cos(angle) * flowSpeed;
-            let vy = Math.sin(angle) * flowSpeed;
-
-            vx += (Math.random() - 0.5) * state.wiggle;
-            vy += (Math.random() - 0.5) * state.wiggle;
-
-            this.velocities[i2] = this.velocities[i2] * 0.9 + vx * 0.1;
-            this.velocities[i2 + 1] = this.velocities[i2 + 1] * 0.9 + vy * 0.1;
-
             const timeScale = deltaTime / 16.666;
+            this.dartTimers[i] -= timeScale;
+
+            if (state.behavior === "swarm") {
+                // Volo di Insetto / Levy Flight
+                if (this.dartTimers[i] <= 0) {
+                    this.targetAngles[i] = Math.random() * Math.PI * 2;
+                    this.dartTimers[i] = 10 + Math.random() * 40;
+                    const dartPower = (0.5 + state.particleSpeed * 4.0) * (0.5 + Math.random() * 0.5);
+                    this.velocities[i2] += Math.cos(this.targetAngles[i]) * dartPower;
+                    this.velocities[i2 + 1] += Math.sin(this.targetAngles[i]) * dartPower;
+                }
+                const wiggleFactor = state.wiggle * 0.2;
+                this.velocities[i2] += (Math.random() - 0.5) * wiggleFactor;
+                this.velocities[i2 + 1] += (Math.random() - 0.5) * wiggleFactor;
+                this.velocities[i2] *= 0.85;
+                this.velocities[i2 + 1] *= 0.85;
+            } else if (state.behavior === "flow") {
+                // Flusso (Simplex Noise Fluid)
+                const noiseScale = 0.005;
+                const n = snoise(px * noiseScale, py * noiseScale + this.time * 0.5);
+                const macroAngle = n * Math.PI * 2;
+                const currentSpeed = 0.1 + state.particleSpeed * 2.0;
+
+                let vx = Math.cos(macroAngle) * currentSpeed;
+                let vy = Math.sin(macroAngle) * currentSpeed;
+
+                const wiggleFactor = state.wiggle * 0.3;
+                vx += (Math.random() - 0.5) * wiggleFactor;
+                vy += (Math.random() - 0.5) * wiggleFactor;
+
+                this.velocities[i2] = this.velocities[i2] * 0.92 + vx * 0.08;
+                this.velocities[i2 + 1] = this.velocities[i2 + 1] * 0.92 + vy * 0.08;
+            } else if (state.behavior === "orbital") {
+                // Orbitale / Curl Noise (Campi Magnetici)
+                const noiseScale = 0.003;
+                const eps = 0.1;
+                let n1 = snoise(px * noiseScale, (py + eps) * noiseScale + this.time * 0.2);
+                let n2 = snoise(px * noiseScale, (py - eps) * noiseScale + this.time * 0.2);
+                let n3 = snoise((px + eps) * noiseScale, py * noiseScale + this.time * 0.2);
+                let n4 = snoise((px - eps) * noiseScale, py * noiseScale + this.time * 0.2);
+                
+                // Curl gradient
+                let vx = -(n1 - n2) / (2 * eps);
+                let vy = (n3 - n4) / (2 * eps);
+                
+                const currentSpeed = 0.5 + state.particleSpeed * 3.0;
+                vx *= currentSpeed;
+                vy *= currentSpeed;
+
+                const wiggleFactor = state.wiggle * 0.2;
+                vx += (Math.random() - 0.5) * wiggleFactor;
+                vy += (Math.random() - 0.5) * wiggleFactor;
+
+                this.velocities[i2] = this.velocities[i2] * 0.95 + vx * 0.05;
+                this.velocities[i2 + 1] = this.velocities[i2 + 1] * 0.95 + vy * 0.05;
+            } else if (state.behavior === "boids") {
+                let leader = this.leaders[this.leaderIds[i]];
+                let dx = leader.x - px;
+                let dy = leader.y - py;
+                let dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist > 0) {
+                    dx /= dist;
+                    dy /= dist;
+                }
+                
+                const currentSpeed = 1.0 + state.particleSpeed * 3.0;
+                let targetVx = dx * currentSpeed + leader.vx * 0.5;
+                let targetVy = dy * currentSpeed + leader.vy * 0.5;
+                
+                const wiggleFactor = state.wiggle * 0.2;
+                targetVx += (Math.random() - 0.5) * wiggleFactor;
+                targetVy += (Math.random() - 0.5) * wiggleFactor;
+                
+                this.velocities[i2] = this.velocities[i2] * 0.95 + targetVx * 0.05;
+                this.velocities[i2 + 1] = this.velocities[i2 + 1] * 0.95 + targetVy * 0.05;
+            } else if (state.behavior === "clifford") {
+                let a = 1.5, b = -1.8, c = 1.6, d = 0.9;
+                let nx = px * 0.01;
+                let ny = py * 0.01;
+                let dx = Math.sin(a * ny) + c * Math.cos(a * nx);
+                let dy = Math.sin(b * nx) + d * Math.cos(b * ny);
+                
+                const currentSpeed = 0.5 + state.particleSpeed * 2.0;
+                let vx = dx * currentSpeed * 5;
+                let vy = dy * currentSpeed * 5;
+                
+                this.velocities[i2] = this.velocities[i2] * 0.9 + vx * 0.1;
+                this.velocities[i2 + 1] = this.velocities[i2 + 1] * 0.9 + vy * 0.1;
+            } else if (state.behavior === "chladni") {
+                let f = 0.02 + state.particleSpeed * 0.01;
+                let eps = 1.0;
+                
+                let z1 = Math.sin((px+eps)*f)*Math.sin(py*f) - Math.cos((px+eps)*f)*Math.cos(py*f);
+                let z2 = Math.sin((px-eps)*f)*Math.sin(py*f) - Math.cos((px-eps)*f)*Math.cos(py*f);
+                let z3 = Math.sin(px*f)*Math.sin((py+eps)*f) - Math.cos(px*f)*Math.cos((py+eps)*f);
+                let z4 = Math.sin(px*f)*Math.sin((py-eps)*f) - Math.cos(px*f)*Math.cos((py-eps)*f);
+                
+                let dZdx = (z1 - z2) / (2 * eps);
+                let dZdy = (z3 - z4) / (2 * eps);
+                
+                const currentSpeed = 1.0 + state.particleSpeed * 2.0;
+                this.velocities[i2] -= dZdx * currentSpeed;
+                this.velocities[i2 + 1] -= dZdy * currentSpeed;
+                
+                this.velocities[i2] *= 0.9;
+                this.velocities[i2 + 1] *= 0.9;
+            } else if (state.behavior === "harmonograph") {
+                let f1 = 0.01 + state.particleSpeed * 0.005;
+                let f2 = f1 * 1.01;
+                let amp = state.particleRadius * 10;
+                
+                let targetX = this.anchorX[i] + amp * Math.sin(this.time * f1 + this.phases[i]);
+                let targetY = this.anchorY[i] + amp * Math.sin(this.time * f2 + this.phases[i]);
+                
+                let vx = (targetX - px) * 0.1;
+                let vy = (targetY - py) * 0.1;
+                
+                this.velocities[i2] = vx;
+                this.velocities[i2 + 1] = vy;
+            } else if (state.behavior === "karman") {
+                const currentSpeed = 1.0 + state.particleSpeed * 3.0;
+                let vx = currentSpeed;
+                let vy = snoise(px * 0.01, py * 0.01 + this.time) * 0.5;
+                
+                let lookAheadX = px + vx * 5;
+                let lookAheadY = py + vy * 5;
+                
+                if (lookAheadX >= 0 && lookAheadX < this.hitMapW && lookAheadY >= 0 && lookAheadY < this.hitMapH) {
+                    if (this.hitMapAlpha[Math.floor(lookAheadY) * this.hitMapW + Math.floor(lookAheadX)] > 128) {
+                        if (i % 2 === 0) {
+                            vy -= currentSpeed * 2;
+                        } else {
+                            vy += currentSpeed * 2;
+                        }
+                    }
+                }
+                
+                this.velocities[i2] = this.velocities[i2] * 0.9 + vx * 0.1;
+                this.velocities[i2 + 1] = this.velocities[i2 + 1] * 0.9 + vy * 0.1;
+            }
+
+            // Applica la velocità
             this.positions[i2] += this.velocities[i2] * timeScale;
             this.positions[i2 + 1] += this.velocities[i2 + 1] * timeScale;
 
             let pxNew = this.positions[i2];
             let pyNew = this.positions[i2 + 1];
             
-            if (pxNew >= 0 && pxNew < this.hitMapW && pyNew >= 0 && pyNew < this.hitMapH) {
-                if (this.hitMapAlpha[Math.floor(pyNew) * this.hitMapW + Math.floor(pxNew)] < 128) {
-                    if (Math.random() * 100 < (100 - state.escapeRate)) {
-                        this.velocities[i2] *= -0.8;
-                        this.velocities[i2 + 1] *= -0.8;
+            // Grado di libertà -> fazione della particella
+            const isFree = (i % 100) < state.escapeRate;
+
+            if (!isFree) {
+                if (pxNew >= 0 && pxNew < this.hitMapW && pyNew >= 0 && pyNew < this.hitMapH) {
+                    if (this.hitMapAlpha[Math.floor(pyNew) * this.hitMapW + Math.floor(pxNew)] < 128) {
+                        // Soft organic bounce: si gira e scatta via dal bordo
+                        this.targetAngles[i] += Math.PI; 
+                        this.dartTimers[i] = 0; // forza lo scatto al prossimo frame
+                        
+                        this.velocities[i2] *= -0.5;
+                        this.velocities[i2 + 1] *= -0.5;
                         this.positions[i2] += this.velocities[i2] * timeScale;
                         this.positions[i2 + 1] += this.velocities[i2 + 1] * timeScale;
                     }
+                } else {
+                    this.targetAngles[i] += Math.PI; 
+                    this.dartTimers[i] = 0;
+                    this.velocities[i2] *= -0.5;
+                    this.velocities[i2 + 1] *= -0.5;
+                }
+            } else {
+                // Le particelle libere esplorano lo schermo, rimbalzando solo sui margini
+                if (pxNew < 0 || pxNew >= this.hitMapW) {
+                    this.velocities[i2] *= -1;
+                    this.targetAngles[i] += Math.PI;
+                    this.positions[i2] += this.velocities[i2] * timeScale;
+                }
+                if (pyNew < 0 || pyNew >= this.hitMapH) {
+                    this.velocities[i2 + 1] *= -1;
+                    this.targetAngles[i] += Math.PI;
+                    this.positions[i2 + 1] += this.velocities[i2 + 1] * timeScale;
                 }
             }
 
@@ -916,6 +1118,15 @@ function bindUI() {
         'canvas-w': 'canvasW',
         'canvas-h': 'canvasH'
     };
+
+    const behaviorSelect = document.getElementById('particle-behavior');
+    if (behaviorSelect) {
+        behaviorSelect.addEventListener('change', (e) => {
+            state.behavior = e.target.value;
+            // Optionally refresh to clear speeds
+            // refreshAll();
+        });
+    }
 
     inputs.forEach(id => {
         const el = document.getElementById(id);
